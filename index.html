@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en" data-app-state="idle">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PixelReplay — 16×16 Pixel Art Studio</title>
+  <meta
+    name="description"
+    content="Pure Vanilla HTML, CSS, and JavaScript 16×16 DOM-grid pixel art studio with branching Undo/Redo history, flood fill, PNG export, and animated Time-Lapse Replay."
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-ambient" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="studio-header">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <p class="eyebrow">TASK_02 // SCRIPT WARS 2026</p>
+          <h1>PixelReplay <span class="badge-grid">16×16</span></h1>
+        </div>
+      </div>
+
+      <div class="header-meta">
+        <span class="status-pill" id="statusPill" data-state="idle">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="statusPillText">Ready to Paint</span>
+        </span>
+        <button type="button" class="btn btn-ghost btn-sm" id="loadDemoBtn" title="Load a sample pixel rocket sprite">
+          Load Demo Sprite
+        </button>
+      </div>
+    </header>
+
+    <!-- Studio Workspace -->
+    <main class="studio-grid">
+      <!-- Left Sidebar: Tools & Palette -->
+      <aside class="panel tools-panel" aria-label="Drawing tools and color palette">
+        <section class="control-block">
+          <p class="section-tag">01_TOOLS</p>
+          <div class="tool-grid" role="group" aria-label="Drawing tool selector">
+            <button
+              type="button"
+              class="tool-btn is-active"
+              id="toolBrushBtn"
+              data-tool="brush"
+              aria-pressed="true"
+              title="Brush (B)"
+            >
+              <span class="tool-icon" aria-hidden="true">✎</span>
+              <span>Brush</span>
+              <kbd>B</kbd>
+            </button>
+            <button
+              type="button"
+              class="tool-btn"
+              id="toolEraserBtn"
+              data-tool="eraser"
+              aria-pressed="false"
+              title="Eraser (E)"
+            >
+              <span class="tool-icon" aria-hidden="true">⌫</span>
+              <span>Eraser</span>
+              <kbd>E</kbd>
+            </button>
+            <button
+              type="button"
+              class="tool-btn"
+              id="toolFillBtn"
+              data-tool="fill"
+              aria-pressed="false"
+              title="Paint Bucket / Flood Fill (G)"
+            >
+              <span class="tool-icon" aria-hidden="true">▦</span>
+              <span>Fill</span>
+              <kbd>G</kbd>
+            </button>
+          </div>
+        </section>
+
+        <section class="control-block">
+          <div class="block-head">
+            <p class="section-tag">02_COLOR_PALETTE</p>
+            <code class="hex-readout" id="activeHexReadout">#22d3ee</code>
+          </div>
+
+          <div class="palette-grid" id="paletteGrid" role="group" aria-label="Preset colors"></div>
+
+          <div class="custom-color-row">
+            <label for="customColorInput">Custom Color</label>
+            <div class="color-picker-wrap">
+              <input type="color" id="customColorInput" value="#22d3ee" aria-label="Choose custom paint color" />
+            </div>
+          </div>
+        </section>
+
+        <section class="control-block">
+          <p class="section-tag">03_HISTORY</p>
+          <div class="action-pair">
+            <button type="button" class="btn btn-secondary" id="undoBtn" disabled title="Undo (Ctrl+Z)">
+              ↶ Undo
+            </button>
+            <button type="button" class="btn btn-secondary" id="redoBtn" disabled title="Redo (Ctrl+Y)">
+              ↷ Redo
+            </button>
+          </div>
+          <p class="hint-line">Shortcuts: <kbd>Ctrl+Z</kbd> undo · <kbd>Ctrl+Y</kbd> redo</p>
+        </section>
+
+        <section class="control-block">
+          <p class="section-tag">04_CANVAS_OPTIONS</p>
+          <div class="options-stack">
+            <button
+              type="button"
+              class="btn btn-ghost"
+              id="toggleGridBtn"
+              aria-pressed="true"
+            >
+              Grid Lines: ON
+            </button>
+            <button type="button" class="btn btn-secondary" id="exportPngBtn">
+              Export PNG (512×512)
+            </button>
+            <button type="button" class="btn btn-danger-ghost" id="clearBoardBtn">
+              Clear Board
+            </button>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Center: 16×16 Pure DOM Pixel Canvas -->
+      <section class="panel canvas-panel" aria-labelledby="canvasHeading">
+        <div class="canvas-topbar">
+          <div>
+            <p class="section-tag">05_DOM_PIXEL_GRID</p>
+            <h2 id="canvasHeading">16×16 Canvas</h2>
+          </div>
+
+          <div class="canvas-badges">
+            <span class="coord-chip" id="coordReadout">Cell: —</span>
+            <span class="coord-chip" id="toolReadout">Tool: Brush</span>
+          </div>
+        </div>
+
+        <div class="grid-stage">
+          <div
+            class="pixel-grid show-lines"
+            id="pixelGrid"
+            role="application"
+            aria-label="16 by 16 pixel art drawing grid"
+            data-tool="brush"
+          ></div>
+
+          <div class="replay-banner" id="replayBanner" hidden aria-hidden="true">
+            <span class="pulse-dot"></span>
+            <span id="replayBannerText">REPLAYING · 2×</span>
+          </div>
+        </div>
+
+        <output
+          id="statusMessage"
+          class="status-toast"
+          role="status"
+          aria-live="polite"
+          data-tone="idle"
+        >
+          Click or drag on the grid to paint. Artwork auto-saves to <code>localStorage</code>.
+        </output>
+      </section>
+
+      <!-- Right Sidebar: Time-Lapse Replay & History Inspector -->
+      <aside class="panel replay-panel" aria-label="Time-lapse replay and stack telemetry">
+        <section class="control-block">
+          <p class="section-tag">06_TIME_LAPSE_REPLAY</p>
+          <h2>Replay Studio</h2>
+          <p class="panel-desc">
+            Redraws every stroke stored in <code>undoStack</code> from a blank canvas in exact chronological order. Editing locks during playback.
+          </p>
+
+          <div class="speed-group">
+            <span class="speed-label" id="speedLabel">Playback Speed</span>
+            <div class="segmented-speed" role="radiogroup" aria-labelledby="speedLabel">
+              <button
+                type="button"
+                class="speed-btn"
+                data-speed="1"
+                role="radio"
+                aria-checked="false"
+              >
+                1×
+              </button>
+              <button
+                type="button"
+                class="speed-btn is-active"
+                data-speed="2"
+                role="radio"
+                aria-checked="true"
+              >
+                2×
+              </button>
+              <button
+                type="button"
+                class="speed-btn"
+                data-speed="4"
+                role="radio"
+                aria-checked="false"
+              >
+                4×
+              </button>
+            </div>
+          </div>
+
+          <div class="replay-actions">
+            <button type="button" class="btn btn-primary" id="replayBtn" disabled>
+              ▶ Replay Artwork
+            </button>
+            <button type="button" class="btn btn-secondary" id="stopReplayBtn" hidden>
+              ■ Stop Replay
+            </button>
+          </div>
+
+          <div class="replay-progress">
+            <div class="progress-head">
+              <span>Playback Progress</span>
+              <span id="replayStepText">0 / 0 steps</span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div class="progress-fill" id="replayProgressFill" style="--progress: 0%"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="control-block">
+          <p class="section-tag">07_STACK_TELEMETRY</p>
+          <div class="stats-grid">
+            <div class="stat-card">
+              <span>Undo Stack</span>
+              <strong id="statUndo">0</strong>
+            </div>
+            <div class="stat-card">
+              <span>Redo Stack</span>
+              <strong id="statRedo">0</strong>
+            </div>
+            <div class="stat-card">
+              <span>Replay Steps</span>
+              <strong id="statFrames">0</strong>
+            </div>
+            <div class="stat-card">
+              <span>Painted Pixels</span>
+              <strong id="statPainted">0 / 256</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="control-block">
+          <div class="block-head">
+            <p class="section-tag">08_RECENT_STROKES</p>
+            <span class="mini-tag">Top of undoStack</span>
+          </div>
+          <ol class="stroke-log" id="strokeLog" aria-label="Recent stroke actions">
+            <li class="stroke-empty">No strokes recorded yet.</li>
+          </ol>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="studio-footer">
+      <p>Pure Vanilla HTML5, CSS3 &amp; ES6+ JavaScript · Event Delegation · <code>localStorage</code></p>
+      <p class="footer-shortcuts">
+        <kbd>B</kbd> Brush · <kbd>E</kbd> Eraser · <kbd>G</kbd> Fill · <kbd>Ctrl+Z</kbd> Undo · <kbd>Ctrl+Y</kbd> Redo
+      </p>
+    </footer>
+  </div>
+
+  <script src="history.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
